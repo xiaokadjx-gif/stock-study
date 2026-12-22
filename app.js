@@ -1,4 +1,4 @@
-'use strict';
+(()=>{'use strict';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icon=(name,size=18)=>`<i data-lucide="${name}" width="${size}" height="${size}" aria-hidden="true"></i>`;
@@ -260,3 +260,5 @@ document.addEventListener('keydown',e=>{
 });
 render();window.Library?.ready.then(countFiles);
 
+
+})();
