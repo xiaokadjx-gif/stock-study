@@ -1,0 +1,45 @@
+.ht-panel {
+  --ht-ink:#173758; --ht-soft:#586b77; --ht-red:#ac3827;
+  --ht-edge:#e3e2da; --ht-paper:#fffefa; --ht-wash:#f6f4ed; --ht-button:#173758;
+  color:var(--ht-ink); font:14px/1.65 "Microsoft YaHei",sans-serif;
+  text-align:left; font-variant-numeric:tabular-nums; min-width:0;
+}
+[data-theme=dark] .ht-panel {
+  --ht-ink:#dde7f1; --ht-soft:#b4c3d4; --ht-red:#ff9a7f;
+  --ht-edge:#435362; --ht-paper:#192734; --ht-wash:#213243; --ht-button:#285378;
+}
+.ht-panel * {box-sizing:border-box}
+.ht-panel .ht-bar,.ht-panel .ht-line {display:flex; align-items:center; gap:12px; flex-wrap:wrap; justify-content:space-between}
+.ht-panel .ht-bar strong {font-size:15px; letter-spacing:.5px}
+.ht-panel .ht-tabs {display:flex; border-bottom:1px solid var(--ht-edge); margin:12px 0 16px; gap:4px}
+.ht-panel button,.ht-panel a {font:inherit; font-size:13px; cursor:pointer; line-height:1.55; color:var(--ht-ink); text-decoration:none}
+.ht-panel button {background:none; padding:5px 0; border:0; border-radius:0; box-shadow:none; min-width:0; height:auto}
+.ht-panel a {border-bottom:1px solid var(--ht-edge)}
+.ht-panel button:hover,.ht-panel a:hover {color:var(--ht-red)}
+.ht-panel button:disabled {opacity:.55; cursor:wait}
+.ht-panel button.ht-tab {flex:1 1 auto; font-weight:500; padding:7px 0; margin-bottom:-1px; color:var(--ht-soft); border-bottom:2px solid transparent}
+.ht-panel button.ht-tab[aria-pressed=true] {border-bottom-color:var(--ht-red); color:var(--ht-red); font-weight:700}
+.ht-panel .ht-line {margin:16px 0 10px; gap:8px}
+.ht-panel .ht-line input,.ht-panel select {border:1px solid var(--ht-edge); background:var(--ht-paper); color:var(--ht-ink); border-radius:6px; padding:8px 10px; font:inherit}
+.ht-panel .ht-line input {flex:1 0 130px; min-width:0; width:100%; height:42px}
+.ht-panel select {font-size:13px; padding:5px 6px; max-width:100%; width:auto}
+.ht-panel .ht-line button.ht-go {background:var(--ht-button); color:#fff; height:42px; padding:0 14px; border-radius:6px}
+.ht-panel .ht-line button.ht-go:hover {background:#a83c2a}
+.ht-panel :focus-visible {outline:2px solid var(--ht-red); outline-offset:2px}
+.ht-panel p.ht-hint,.ht-panel p.ht-error {margin:7px 0; font-size:13px; line-height:1.7; color:var(--ht-soft)}
+.ht-panel p.ht-error {color:var(--ht-red)}
+.ht-panel .ht-snapshot {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1px; background:var(--ht-edge); border:1px solid var(--ht-edge); border-radius:8px; overflow:hidden; margin:12px 0}
+.ht-panel .ht-snapshot>div {background:var(--ht-paper); padding:10px 12px; overflow-wrap:anywhere}
+.ht-panel .ht-snapshot span {display:block; font-size:12px; color:var(--ht-soft)}
+.ht-panel .ht-snapshot strong {display:block; font-size:16px; font-weight:600}
+.ht-panel .ht-scroll {max-width:100%; overflow:auto; margin:12px 0}
+.ht-panel table {width:100%; border-collapse:collapse; white-space:nowrap; font-size:12px; font-variant-numeric:tabular-nums}
+.ht-panel th,.ht-panel td {background:var(--ht-paper); border:0; border-bottom:1px solid var(--ht-edge); padding:7px 5px; text-align:right; color:var(--ht-ink); font-weight:400}
+.ht-panel th:first-child {text-align:left; position:sticky; left:0}
+.ht-panel thead th {background:var(--ht-wash); font-weight:600}
+@media(max-width:420px){
+  .ht-panel .ht-snapshot strong {font-size:14px}
+  .ht-panel .ht-line input {font-size:16px}
+  .ht-panel .ht-bar {gap:7px}
+  .ht-panel .ht-snapshot>div {padding:8px}
+}
