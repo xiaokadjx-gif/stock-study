@@ -44,7 +44,7 @@ function header(){
  <div class="tools">${btn('search',icon('search',17)+'<span>搜索公司 / 代码</span><kbd>/</kbd>','search','','搜索公司')}
  ${btn('theme',icon(st.theme==='dark'?'sun':'moon',19),'round','','切换深浅色')}
  ${btn('settings',icon('settings-2',20),'round','','学习设置与备份')}</div>`;
- $('#footer').innerHTML=`<div>沪深北 A 股 · 总市值 ≥ 200 亿元 <span>数据截至 ${DATA.asOf}</span></div><div>${btn('sources','数据说明')}${btn('settings','备份与设置')}${link('https://github.com/xiaokadjx-gif/stock-study','GitHub '+icon('arrow-up-right',14))}</div>`
+ $('#footer').innerHTML=`<div>沪深北 A 股 · 总市值 ≥ 200 亿元 <span>数据截至 ${FIN.tradeDate||DATA.asOf}</span></div><div>${btn('sources','数据说明')}${btn('settings','备份与设置')}${link('https://github.com/xiaokadjx-gif/stock-study','GitHub '+icon('arrow-up-right',14))}</div>`
 }
 function hero(){
  const d=new Date(),n=known();
@@ -76,34 +76,187 @@ function tabs(){
 }
 function countFiles(){const count=window.Library?.count(focus)||0;if($('#counter'))$('#counter').textContent=(count||state(focus).note)?' '+(count+(state(focus).note?1:0)):''}
 window.addEventListener('librarychange',countFiles);
+
+const FIN=window.FIN||{s:{},ind:{},quarters:[]},DEEP=window.DEEP||{};
+A.forEach(s=>{const v=((FIN.s||{})[s.code]||{}).v;if(v&&v[0]!=null)s.cap=v[0]});
+const FX=c=>(FIN.s||{})[c]||null;
+const lq=c=>{const x=FX(c);return x&&x.q&&x.q.length?x.q[x.q.length-1]:null};
+const qLabel=FIN.period?period(FIN.period):'';
+const fmt=(v,d=1)=>v==null?'—':Number(v).toLocaleString('zh-CN',{minimumFractionDigits:0,maximumFractionDigits:d});
+const growth=(cur,prev)=>cur!=null&&prev!=null&&prev>0?(cur/prev-1)*100:null;
+const indPeers=s=>A.filter(t=>t.industry===s.industry);
+const indStat=s=>(FIN.ind||{})[s.industry]||{};
+function rankIn(s,get){const vals=indPeers(s).map(get).filter(v=>v!=null);const v=get(s);if(v==null||vals.length<2)return null;return [vals.filter(x=>x>v).length+1,vals.length]}
+function autoVal(s){
+ const x=FX(s.code)||{},v=x.v||[],f=x.f||null,ind=indStat(s);
+ if(!v.length)return '暂无估值数据。';
+ const pe=v[1],posPe=indPeers(s).map(t=>{const vv=(FX(t.code)||{}).v;return vv&&vv[1]>0?vv[1]:null}).filter(z=>z!=null);
+ let t=`${FIN.tradeDate||DATA.asOf} 收盘 ${v[4]!=null?fmt(v[4],2)+' 元':'—'}，总市值 ${fmt(v[0],0)} 亿元，`;
+ t+=pe==null?'PE 暂缺':(pe<=0?'PE_TTM 为负（亏损）':`PE_TTM ${fmt(pe,1)} 倍`+(ind.pe!=null?`（行业正 PE 中位数 ${fmt(ind.pe,1)} 倍，${posPe.length} 家中由低到高第 ${posPe.filter(z=>z<pe).length+1}`:'')+(ind.pe!=null?`）`:''))+(pe>0&&ind.pe!=null?'':'');
+ if(v[2]!=null)t+=`，PB ${fmt(v[2],2)}`;
+ t+='。';
+ if(f){const eps=[f[3],f[4],f[5]],yrs=['2026','2027','2028'];
+  const pef=eps.map((e,i)=>e!=null&&v[4]!=null&&e>=0.05&&v[4]/e<300?`${yrs[i]} 年 ${fmt(e,2)} 元（PE ${fmt(v[4]/e,1)} 倍）`:null).filter(Boolean);
+  if(pef.length){t+=`${f[0]??'—'} 家机构覆盖${f[1]!=null?`（买入 ${f[1]}、增持 ${f[2]??0}）`:''}，一致预期 EPS ${pef.join('、')}`+(f[6]!=null&&f[7]!=null&&f[6]>0?`，目标价 ${fmt(f[7],0)} 到 ${fmt(f[6],0)} 元`:'')+'。';}
+  else t+='暂无有效机构一致预期。';}
+ else t+='暂无机构一致预期。';
+ return t;
+}
 function facts(s){
+ if(DEEP[s.code]){const d=DEEP[s.code];return {deep:true,business:d.biz,strong:d.moat,growth:d.growth,risk:d.bear,watch:d.watch,val:autoVal(s)+(d.valNote||''),ask:d.ask||'',cite:d.cite||''}}
  if(DATA.featured[s.code])return DATA.featured[s.code];
- const [pros,risk,watch]=DATA.lenses[s.industry]||['客户选择这家公司的理由是什么？','如果价格下调，哪些成本最难压缩？','结合两期财报，比较收入、利润和现金流。'];
- let biz=s.business||'',p=s.parts[0],f=s.fin;
+ return autoFacts(s);
+}
+function autoFacts(s){
+ const x=FX(s.code)||{},q=lq(s.code),b=x.b||[],c=x.c||[],ar=x.a||[],a=ar[ar.length-1],ind=indStat(s),p=s.parts[0],fin=s.sector==='金融';
+ const lens=DATA.lenses[s.industry]||['','',''];
+ let biz=s.business||'';
  if(biz.length>104){let k=biz.slice(0,100).search(/[。；]/);biz=k>16?biz.slice(0,k):biz.slice(0,92)+'…'}
  if(s.industry==='银行')biz='银行吸收存款、发放贷款和投资，赚取利差，也通过结算、托管和财富管理等服务收取手续费';
- let business=(biz?biz+(biz.endsWith('…')?'':'。'):'')+(p?`${half}，${p.item}收入 ${cash(p.amount)} 亿元，占分项收入的 ${p.share}%。`:'');
- let evidence='';
- if(p&&p.priorGross!=null&&p.gross!=null&&s.sector!=='金融'&&Math.abs(p.gross)<150&&Math.abs(p.priorGross)<150)
-   evidence=`${p.item}毛利率从 ${prior(DATA.part).slice(0,4)} 年同期的 ${p.priorGross}% 变为 ${half}的 ${p.gross}%。`;
- else if(p&&p.priorShare!=null)evidence=`${p.item}的收入占比上年同期为 ${p.priorShare}%。`;
- const finance=f.revYoy!=null&&f.profitYoy!=null?`${fy}，营收同比 ${pct(f.revYoy)}，归母净利润同比 ${pct(f.profitYoy)}。`:'';
- return {business,strong:evidence+pros,risk:finance+risk,watch,ask:`${s.name}靠什么赚钱？${p?'为什么要看'+p.item+'这块业务？':pros}`,cite:''}
+ let ptxt='';
+ if(p){
+  const pg=growth(p.amount,p.priorAmount);
+  ptxt=`${half}，${p.item}收入 ${cash(p.amount)} 亿元，占分项收入的 ${p.share}%`+(pg!=null?`，同比 ${pct(pg)}`:'')+(!fin&&p.gross!=null?`，毛利率 ${p.gross}%`+(p.priorGross!=null?`（上年同期 ${p.priorGross}%）`:''):'')+'。';
+ }
+ const business=(biz?biz+(biz.endsWith('…')?'':'。'):'')+ptxt;
+ const finance=(q&&q[2]!=null&&q[4]!=null)?`${qLabel}，营收同比 ${pct(q[2])}，归母净利润同比 ${pct(q[4])}。`:'';
+ if(!q)return {business,strong:lens[0],risk:finance+lens[1],watch:lens[2],ask:`${s.name}靠什么赚钱？`,cite:''};
+ const sb=[];
+ if(q[5]!=null){const r=rankIn(s,t=>{const v=lq(t.code);return v?v[5]:null});sb.push(`${qLabel}加权 ROE ${q[5]}%`+(r&&r[1]>=4&&ind.roe!=null?`，行业 ${r[1]} 家中排第 ${r[0]}，中位数 ${ind.roe}%`:''));}
+ if(q[6]!=null&&!fin){const r=rankIn(s,t=>{const v=lq(t.code);return v?v[6]:null});sb.push(`销售毛利率 ${q[6]}%`+(r&&r[1]>=4&&ind.gm!=null?`，行业 ${r[1]} 家中排第 ${r[0]}，中位数 ${ind.gm}%`:''));}
+ if(p&&p.gross!=null&&p.priorGross!=null&&!fin){const dg=p.gross-p.priorGross;if(Math.abs(dg)>=0.3)sb.push(`上半年 ${p.item}毛利率从 ${p.priorGross}% 变为 ${p.gross}%，${dg>0?'提高':'下降'} ${Math.abs(dg).toFixed(1)} 个百分点`);}
+ if(q[2]!=null&&ind.revYoy!=null&&ind.n>=4)sb.push(`营收同比 ${pct(q[2])}，行业中位数 ${pct(ind.revYoy)}`);
+ const strong=sb.length?sb.slice(0,3).join('；')+'。':lens[0];
+ const rb=[],flag={};
+ const rg=growth(b[0],b[1]),ig=growth(b[2],b[3]),dr=b[7]&&b[8]!=null?b[8]/b[7]*100:null,asset=b[7]||0,recvMat=b[0]!=null&&asset>0&&b[0]/asset>=0.03,invMat=b[2]!=null&&asset>0&&b[2]/asset>=0.03;
+ if(q[3]!=null&&q[3]<=0){rb.push(`归母净利润 ${fmt(q[3],2)} 亿元，${q[3]<0?'仍亏损':'接近盈亏平衡'}`);flag.loss=1}
+ if(!fin){
+  if(q[8]!=null&&q[8]<60){rb.push(`经营现金流净额 ${fmt(c[0],2)} 亿元，只有归母净利润的 ${q[8].toFixed(1)}%`+(a&&a[10]!=null?`（${a[0]} 全年 ${a[10].toFixed(1)}%）`:''));flag.cash=1}
+  if(recvMat&&rg!=null&&rg>0&&q[2]!=null&&rg-q[2]>15){rb.push(`应收账款 ${fmt(b[0],2)} 亿元，同比 ${pct(rg)}，快于营收 ${pct(q[2])}`);flag.recv=1}
+  else if(invMat&&ig!=null&&ig>0&&q[2]!=null&&ig-q[2]>15){rb.push(`存货 ${fmt(b[2],2)} 亿元，同比 ${pct(ig)}，快于营收 ${pct(q[2])}`);flag.inv=1}
+  if(q[6]!=null&&a&&a[8]!=null&&q[6]<a[8]-2){rb.push(`毛利率 ${q[6]}%，比 ${a[0]} 全年 ${a[8]}% 低 ${(a[8]-q[6]).toFixed(1)} 个百分点`);flag.gm=1}
+  if(dr!=null&&ind.debt!=null&&dr-ind.debt>15){rb.push(`资产负债率 ${dr.toFixed(1)}%，高于行业中位数 ${ind.debt}%`);flag.debt=1}
+  if(q[4]!=null&&q[2]!=null&&q[4]<q[2]-10){rb.push(`归母净利润同比 ${pct(q[4])}，慢于营收 ${pct(q[2])}`);flag.growth=1}
+ }else{
+  if(q[4]!=null&&q[2]!=null&&q[4]<q[2]-5){rb.push(`利润增速比营收慢 ${(q[2]-q[4]).toFixed(1)} 个百分点`);flag.growth=1}
+  if(q[5]!=null&&ind.roe!=null&&ind.n>=4&&q[5]<ind.roe){rb.push(`加权 ROE ${q[5]}%，低于行业中位数 ${ind.roe}%`);flag.roe=1}
+  if(q[6]!=null&&a&&a[8]!=null&&q[6]<a[8]-1){rb.push(`毛利率 ${q[6]}%，比 ${a[0]} 全年 ${a[8]}% 低 ${(a[8]-q[6]).toFixed(1)} 个百分点`);flag.gm=1}
+ }
+ if(q[2]!=null&&q[2]<0){rb.push(`营收同比 ${pct(q[2])}，收入还在收缩`);flag.shrink=1}
+ const pev=(x.v||[])[1];
+ if(!fin&&q[8]!=null&&q[8]>=60&&q[8]<90){rb.push(`经营现金流净额相当于归母净利润的 ${q[8].toFixed(1)}%，回款略慢于利润`);flag.cash2=1}
+ if(q[5]!=null&&ind.roe!=null&&ind.n>=4&&q[5]<ind.roe&&!flag.roe&&!flag.growth){rb.push(`加权 ROE ${q[5]}%，低于行业中位数 ${ind.roe}%`);flag.roe=1}
+ if(!fin&&q[6]!=null&&ind.gm!=null&&ind.n>=4&&q[6]<ind.gm-5){rb.push(`毛利率 ${q[6]}%，低于行业中位数 ${ind.gm}%`);flag.gmlow=1}
+ if(pev!=null&&pev>0&&ind.pe!=null&&pev>ind.pe*2.5){rb.push(`PE_TTM ${fmt(pev,1)} 倍，高于行业中位数 ${fmt(ind.pe,1)} 倍`);flag.val=1}
+ if(q[2]!=null&&q[2]>80){rb.push(`营收同比 +${pct(q[2])}，高增速在下一期面对更高基数`);flag.base=1}
+ const risk=finance+(rb.length?rb.slice(0,2).join('；')+'。':lens[1]);
+ let watch=lens[2];
+ if(flag.loss&&!flag.cash)watch=`下一份财报看归母净利润能否转正（${qLabel} ${fmt(q[3],2)} 亿元），查合并利润表。`;
+ else if(flag.cash)watch=`下一份财报看经营现金流净额能否回到归母净利润的 70% 以上（${qLabel} ${q[8].toFixed(1)}%），查合并现金流量表经营活动产生的现金流量净额。`;
+ else if(flag.recv)watch=`下一份财报看应收账款增速能否回落到营收增速以下（${qLabel}应收 ${pct(rg)} 对营收 ${pct(q[2])}），查资产负债表应收账款。`;
+ else if(flag.inv)watch=`下一份财报看存货增速能否回落到营收增速以下（${qLabel}存货 ${pct(ig)} 对营收 ${pct(q[2])}），查资产负债表存货。`;
+ else if(flag.gm)watch=`下一份财报看毛利率能否回到 ${a[8]}% 附近（${qLabel}为 ${q[6]}%），查利润表营业成本。`;
+ else if(flag.debt)watch=`下一份财报看资产负债率能否降到行业 ${ind.debt}% 附近（${qLabel}为 ${dr.toFixed(1)}%），查资产负债表总负债与总资产。`;
+ else if(flag.growth||flag.shrink)watch=`下一份财报看营收与归母净利润增速能否重新匹配（${qLabel}营收 ${q[2]==null?'—':pct(q[2])}，归母 ${q[4]==null?'—':pct(q[4])}），查合并利润表。`;
+ else if(flag.roe)watch=`下一份财报看加权 ROE 能否回到行业中位数 ${ind.roe}% 以上（${qLabel}为 ${q[5]}%）。`;
+ else if(flag.cash2)watch=`下一份财报看经营现金流/归母净利润能否回到 90% 以上（${qLabel} ${q[8].toFixed(1)}%），查合并现金流量表。`;
+ else if(flag.gmlow)watch=`下一份财报看毛利率能否回到行业 ${ind.gm}% 附近（${qLabel}为 ${q[6]}%），查利润表营业成本。`;
+ else if(flag.val)watch=`下一份财报看盈利增速能否消化 ${fmt(pev,1)} 倍 PE（行业中位数 ${fmt(ind.pe,1)} 倍），先核对下一期利润增速。`;
+ else if(flag.base)watch=`下一份财报看高增速能否延续（${qLabel}营收 ${pct(q[2])}），同时核对经营现金流是否跟上。`;
+ const ask=flag.cash?`${s.name}今年利润有多少变成了现金？${lq(s.code)?'差在哪几项营运资本上？':''}`:`${s.name}这期财报里，最该核实哪一个数字？`;
+ return {business,strong,risk,watch,ask:`${s.name}靠什么赚钱？${q[5]!=null?` ROE ${q[5]}% 在同行里算什么水平？`:''}`,cite:`${qLabel}、${period(FIN.part||DATA.part)}分项`};
 }
 function read(s){
  const f=facts(s);
+ if(f.deep){
+  const cards=[['briefcase-business','怎么赚钱',f.business],['shield-check','护城河与验证',f.strong],['trending-up','增长来自哪里',f.growth],['triangle-alert','反方：利润的成色',f.risk],['scan-eye','下一份财报看什么',f.watch],['scale','估值与分歧',f.val]];
+  return `<div class="points deep">${cards.map(([i,t,b],j)=>`<div class="point p${j%4}"><div class="sym">${icon(i,19)}</div><div><h3><i>0${j+1}</i>${t}</h3><p>${esc(b)}</p></div></div>`).join('')}</div>
+  <div class="source">${icon('book-marked',14)} ${btn('report',esc(f.cite||'查看定期报告原文'))}<span>· 精读卡，每个数字可回查财报原文</span></div>`;
+ }
  return `<div class="points">${[['briefcase-business','主营业务',f.business],['shield-check','竞争力',f.strong],['triangle-alert','风险与弱点',f.risk],['scan-eye','跟踪看点',f.watch]].map(([i,t,b],j)=>`<div class="point p${j}"><div class="sym">${icon(i,19)}</div><div><h3>${t}</h3><p>${esc(b)}</p></div></div>`).join('')}</div>
  <div class="source">${icon('book-marked',14)} ${btn('report',esc(f.cite||'查看定期报告原文'))}${f.cite?'':'<span>· 行业问题供核验</span>'}</div>`
 }
 function noData(text){return `<div class="empty">${icon('book-open-check',32)}<p>${text}</p></div>`}
+function trendSvg(s){
+ const x=FX(s.code)||{},pts=[];
+ (x.a||[]).forEach(r=>pts.push({lab:String(r[0]),rev:r[1],np:r[3],gm:r[8]}));
+ const ql=(x.q||[]).slice(-1)[0];
+ if(ql)pts.push({lab:'2026前三季度',rev:ql[1],np:ql[3],gm:ql[6]});
+ if(pts.length<2)return '';
+ const W=660,H=230,L=46,R=W-30,T=18,B=H-32;
+ const rawMax=Math.max(...pts.map(p=>Math.max(p.rev||0,p.np||0)),1);
+ const maxV=(()=>{const pw=Math.pow(10,Math.floor(Math.log10(rawMax))),n=rawMax/pw;return (n<=1?1:n<=1.5?1.5:n<=2?2:n<=2.5?2.5:n<=3?3:n<=4?4:n<=5?5:n<=6?6:n<=8?8:10)*pw})();
+ const band=(R-L)/pts.length,cx=i=>L+band*(i+.5),bw=Math.min(34,band*.44);
+ const yv=v=>B-v/maxV*(B-T);
+ const gms=pts.filter(p=>p.gm!=null);
+ const gmin=Math.min(...gms.map(p=>p.gm),0),gmax=Math.max(...gms.map(p=>p.gm),1);
+ const yg=v=>B-(v-gmin)/(gmax-gmin+1e-6)*(B-T);
+ let o=`<div class="trend"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(s.name)}营收与净利润趋势">`;
+ o+=`<line x1="${L}" y1="${T-4}" x2="${L}" y2="${B}" stroke="#9aa7b4"/><line x1="${L}" y1="${B}" x2="${R}" y2="${B}" stroke="#9aa7b4"/><text x="${L}" y="12" font-size="10.5" fill="#687786">亿元</text>`;
+ [0,.5,1].forEach(f=>{const y=yv(maxV*f);o+=`<text x="${L-6}" y="${y+4}" text-anchor="end" font-size="10.5" fill="#687786">${fmt(maxV*f,0)}</text>`});
+ pts.forEach((p,i)=>{const x=cx(i),rh=(p.rev||0)/maxV*(B-T),nh=Math.max(0,(p.np||0)/maxV*(B-T));
+  if(p.rev!=null)o+=`<rect x="${x-bw/2}" y="${B-rh}" width="${bw}" height="${rh}" rx="2" fill="#c9d8e6"/>`;
+  if(p.np!=null)o+=`<rect x="${x-bw/2}" y="${B-nh}" width="${bw}" height="${nh}" rx="2" fill="#396394" opacity=".82"/>`;
+  o+=`<text x="${x}" y="${B+15}" text-anchor="middle" font-size="11" fill="#687786">${p.lab}</text>`;});
+ if(gms.length>1){o+=`<polyline fill="none" stroke="#bd4734" stroke-width="2" points="${gms.map(p=>`${cx(pts.indexOf(p))},${yg(p.gm).toFixed(1)}`).join(' ')}"/>`;}
+ const last=pts[pts.length-1],lx=cx(pts.length-1);
+ o+=`<text x="${lx}" y="${Math.max(T+9,B-(last.rev||0)/maxV*(B-T)-5)}" text-anchor="middle" font-size="11" fill="#173758">${fmt(last.rev,0)}</text>`;
+ o+=`</svg><div class="legend"><span><i class="lr"></i>营业收入</span><span><i class="ln"></i>归母净利润</span>${gms.length?`<span class="gmrow"><i class="lg"></i>毛利率 ${gms.map(p=>p.gm+'%').join(' → ')}</span>`:''}</div></div>`;
+ return o;
+}
 function stats(s){
- const f=s.fin,bank=s.sector==='金融';
- const rows=s.parts.map(p=>`<div class="part"><div class="between"><b>${esc(p.item)}</b><span>${cash(p.amount)} 亿元　${p.share}%</span></div><div class="track"><i style="width:${p.share}%"></i></div><div class="muted">${p.priorShare!=null?'上年同期占比 '+p.priorShare+'%　':''}${!bank&&p.gross!=null?'本期毛利率 '+p.gross+'%':''}${!bank&&p.priorGross!=null?'，上年同期 '+p.priorGross+'%':''}</div></div>`);
- return `<div class="section"><h3>${half}的收入来自哪里？</h3>${rows.join('')||noData('本期缺少可比的收入拆分，请查阅原文。')}<p class="muted">${s.parts.length?'按'+(s.parts[0].by==='2'?'产品或业务':'行业')+'列出最多 4 项，分母按披露的分项口径，合计可能低于 100%。':''}</p>
- <h3>${fy}的利润跟上营收了吗？</h3><p>营业总收入 ${cash(f.revenue)} 亿元，同比 ${pct(f.revYoy)}。归母净利润 ${cash(f.profit)} 亿元，同比 ${pct(f.profitYoy)}。</p>
- <p>${esc(DATA.lenses[s.industry]?.[2]||'结合利润表和现金流量表看回款情况。')}</p>
+ const x=FX(s.code)||{},q=lq(s.code),ind=indStat(s),fin=s.sector==='金融';
+ const a=x.a||[],b=x.b||[],c=x.c||[],v=x.v||[],fc=x.f||null;
+ const qn={Q1:'一季度',H1:'上半年',Q3:'前三季度'};
+ const rows=[];
+ a.forEach(r=>rows.push([r[0]+' 年',r[1],r[2],r[3],r[4],r[7],r[8],r[10]]));
+ (x.q||[]).forEach(r=>rows.push([r[0].slice(0,4)+' 年'+qn[r[0].slice(4)],r[1],r[2],r[3],r[4],r[5],r[6],r[8]]));
+ const tbl=rows.length?`<div class="tbl"><table><thead><tr><th>期间</th><th>营收(亿)</th><th>同比</th><th>归母(亿)</th><th>同比</th><th>ROE</th><th>毛利率</th><th>现金流/净利</th></tr></thead><tbody>${rows.map((r,i)=>`<tr class="${i>=a.length?'qrow':''}"><td>${esc(r[0])}</td><td>${fmt(r[1],1)}</td><td>${r[2]==null?'—':pct(r[2])}</td><td>${fmt(r[3],1)}</td><td>${r[4]==null?'—':pct(r[4])}</td><td>${r[5]==null?'—':r[5]+'%'}</td><td>${r[6]==null?'—':r[6]+'%'}</td><td>${r[7]==null?'—':r[7].toFixed(0)+'%'}</td></tr>`).join('')}</tbody></table></div>`:'';
+ const rg=growth(b[0],b[1]),ig=growth(b[2],b[3]),dr=b[7]&&b[8]!=null?b[8]/b[7]*100:null,revY=q?q[2]:null;
+ const card=(t,val,sub,warn)=>`<div class="qcard${warn?' warn':''}"><small>${t}</small><b>${val}</b><span>${sub||''}</span></div>`;
+ const qual=fin?`<div class="qcards">
+  ${card('加权 ROE',q&&q[5]!=null?q[5]+'%':'—',`行业中位数 ${ind.roe==null?'—':ind.roe+'%'}`,q&&q[5]!=null&&ind.roe!=null&&ind.n>=4&&q[5]<ind.roe)}
+  ${card('归母净利率',q&&q[3]!=null&&q[1]?(q[3]/q[1]*100).toFixed(1)+'%':'—',`营收 ${q?fmt(q[1],1):'—'} 亿`)}
+  ${card('营收同比',revY==null?'—':pct(revY),`行业中位数 ${ind.revYoy==null?'—':pct(ind.revYoy)}`,revY!=null&&ind.revYoy!=null&&ind.n>=4&&revY<ind.revYoy)}
+  ${card('归母净利同比',q&&q[4]!=null?pct(q[4]):'—',`行业中位数 ${ind.npYoy==null?'—':pct(ind.npYoy)}`,q&&q[4]!=null&&ind.npYoy!=null&&ind.n>=4&&q[4]<ind.npYoy)}
+ </div>`:(q||b.length)?`<div class="qcards">
+  ${card('经营现金流/归母净利',q&&q[8]!=null?q[8].toFixed(1)+'%':'—',a.length&&a[a.length-1][10]!=null?`${a[a.length-1][0]} 全年 ${a[a.length-1][10].toFixed(1)}%`:'',q&&q[8]!=null&&q[8]<60)}
+  ${fin?'':card('应收同比',rg==null?'—':pct(rg),`营收同比 ${revY==null?'—':pct(revY)}`,rg!=null&&rg>0&&revY!=null&&rg-revY>15&&b[7]>0&&b[0]/b[7]>=0.03)}
+  ${fin?'':card('存货同比',ig==null?'—':pct(ig),`营收同比 ${revY==null?'—':pct(revY)}`,ig!=null&&ig>0&&revY!=null&&ig-revY>15&&b[7]>0&&b[2]/b[7]>=0.03)}
+  ${card('资产负债率',dr==null?'—':dr.toFixed(1)+'%',`行业中位数 ${ind.debt==null?'—':ind.debt+'%'}`,dr!=null&&ind.debt!=null&&dr-ind.debt>15)}
+ </div>`:noData('暂无现金流与资产负债数据。');
+ let peer='';
+ const peers=indPeers(s).filter(t=>lq(t.code)).sort((p1,p2)=>(p2.cap||0)-(p1.cap||0));
+ if(peers.length>1){
+  let list=peers.slice(0,10);if(!list.includes(s))list=list.slice(0,9).concat([s]);
+  peer=`<div class="tbl"><table><thead><tr><th>公司</th><th>营收(亿)</th><th>同比</th><th>归母(亿)</th><th>同比</th><th>ROE</th><th>毛利率</th><th>PE</th></tr></thead><tbody>${list.map(t=>{const r=lq(t.code),vv=(FX(t.code)||{}).v||[];return `<tr class="${t===s?'me':''}"><td><button class="link" data-do="stock" data-v="${t.code}">${esc(t.name)}</button></td><td>${fmt(r[1],1)}</td><td>${r[2]==null?'—':pct(r[2])}</td><td>${fmt(r[3],1)}</td><td>${r[4]==null?'—':pct(r[4])}</td><td>${r[5]==null?'—':r[5]+'%'}</td><td>${r[6]==null?'—':r[6]+'%'}</td><td>${vv[1]!=null&&vv[1]>0?fmt(vv[1],1):'亏损'}</td></tr>`}).join('')}</tbody></table></div>`;
+ }
+ let val='';
+ if(v.length){
+  const pe=v[1],posPe=indPeers(s).map(t=>{const vv=(FX(t.code)||{}).v;return vv&&vv[1]>0?vv[1]:null}).filter(z=>z!=null);
+  const below=pe>0?posPe.filter(z=>z<pe).length+1:null;
+  const parts=[`总市值 ${fmt(v[0],0)} 亿元`,`PE_TTM ${pe==null?'—':pe>0?fmt(pe,1)+' 倍（行业中位数 '+fmt(ind.pe,1)+' 倍，'+posPe.length+' 家正 PE）':'亏损'}`];
+  if(pe>0&&posPe.length>=4)parts.push(`在行业中由低到高排第 ${below} / ${posPe.length}`);
+  if(v[2]!=null)parts.push(`PB ${fmt(v[2],2)}`);if(v[3]!=null)parts.push(`PS ${fmt(v[3],2)}`);
+  val=`<p>${parts.join('；')}（${FIN.tradeDate||DATA.asOf} 收盘）。</p>`;
+  if(fc){
+   const eps=[fc[3],fc[4],fc[5]],yrs=['2026','2027','2028'];
+   const pef=eps.map((e,i)=>e!=null&&v[4]!=null&&e>=0.05&&v[4]/e<300?`${yrs[i]} 年 ${fmt(e,2)} 元（对应 PE ${fmt(v[4]/e,1)} 倍）`:null).filter(Boolean);
+   if(pef.length)val+=`<p>一致预期：${fc[0]??'—'} 家机构覆盖${fc[1]!=null?`，买入 ${fc[1]} 家、增持 ${fc[2]??0} 家`:''}；${pef.join('；')}${fc[6]!=null&&fc[7]!=null&&fc[6]>0?`；目标价区间 ${fmt(fc[7],0)} 到 ${fmt(fc[6],0)} 元`:''}。</p>`;
+   else val+='<p class="muted">机构预测不足或偏离过大，暂不展示。</p>';
+  }else val+='<p class="muted">暂无机构一致预期数据。</p>';
+ }else val='<p class="muted">暂无估值数据。</p>';
+ const partsTxt=s.parts.length?`<p class="muted">分项：${s.parts.map(p=>`${esc(p.item)} ${fmt(p.amount,1)} 亿（${p.share}%${!fin&&p.gross!=null?'，毛利率 '+p.gross+'%':''}${p.priorGross!=null?'，上年同期 '+p.priorGross+'%':''}）`).join('；')}。按${s.parts[0].by==='2'?'产品或业务':'行业'}列最多 4 项，分项口径为 ${period(FIN.part||DATA.part)}。</p>`:'';
+ return `<div class="section">
+ <h3>${qLabel||'最新'}的收入与利润：5 年趋势</h3>
+ ${trendSvg(s)}
+ ${tbl||noData('本期缺少可比的收入拆分，请查阅原文。')}
+ ${partsTxt}
+ <h3>利润有没有变成现金？</h3>${qual}
+ <h3>${esc(s.industry)}同业对照</h3>${peer||noData('同行业暂无可比公司。')}
+ <h3>估值与一致预期</h3>${val}
  <h3>公司主营业务</h3><p>${esc(s.business||'暂无数据')}</p>
- <div class="source">${btn('sources',icon('info',14)+'取数口径')}${btn('report',icon('file-text',14)+'查财报')}</div></div>`
+ <div class="source">${btn('sources',icon('info',14)+'取数口径')}${btn('report',icon('file-text',14)+'查财报')}</div></div>`;
 }
 function notes(s){return `<div class="section"><div class="between"><h3>我的笔记</h3><small id="saveNote">仅保存在本机浏览器</small></div><textarea id="notes" maxlength="12000" placeholder="如果朋友问起 ${esc(s.name)}，你会怎么讲？">${esc(state(s.code).note)}</textarea><h3>${esc(s.name)}的资料</h3><div id="files"></div></div>`}
 function bottom(s){
@@ -171,21 +324,68 @@ function report(){
 }
 function oral(show=false){
  let s=db[focus],f=facts(s);
- pop(s.name+' · 开口练习',`<div class="prompt">${esc(f.ask)}</div>`+(show?`<div class="answers">${[f.business,f.strong,f.risk,f.watch].map(t=>'<p>'+esc(t)+'</p>').join('')}</div><p>你讲清楚了业务、风险和验证方法吗？</p><div class="popacts">${btn('mark','还不熟','outline','0')}${btn('mark','能讲清楚','primary','1')}</div>`:`<p>假设朋友正和你聊天。先讲它怎么赚钱，再用一个数字回答追问，最后说说下一份财报该看什么。</p><div class="clock" id="clock">01:00</div>${btn('reveal','对照参考答案','primary full')}<small class="hint">仅计时，不录音。提前讲完可以直接对照。</small>`));
+ const ansList=f.deep?[f.business,f.strong,f.growth,f.risk,f.watch,f.val]:[f.business,f.strong,f.risk,f.watch];
+ pop(s.name+' · 开口练习',`<div class="prompt">${esc(f.ask)}</div>`+(show?`<div class="answers">${ansList.map(t=>'<p>'+esc(t)+'</p>').join('')}</div><p>${f.deep?'六问里你讲到了几问？数字出处还记得吗？':'你讲清楚了业务、风险和验证方法吗？'}</p><div class="popacts">${btn('mark','还不熟','outline','0')}${btn('mark','能讲清楚','primary','1')}</div>`:`<p>${f.deep?'用四句话说清：怎么赚钱，一个数字证据，一个反方，下期看什么。':'假设朋友正和你聊天。先讲它怎么赚钱，再用一个数字回答追问，最后说说下一份财报该看什么。'}</p><div class="clock" id="clock">01:00</div>${btn('reveal','对照参考答案','primary full')}<small class="hint">仅计时，不录音。提前讲完可以直接对照。</small>`));
  if(!show){let end=Date.now()+60000;timer=setInterval(()=>{let n=Math.max(0,Math.ceil((end-Date.now())/1000));if(!n){clearInterval(timer);$('#clock').textContent='时间到'}else if(n<60)$('#clock').textContent='00:'+String(n).padStart(2,'0')},300)}
+}
+function qDigital(s){
+ const x=FX(s.code),q=lq(s.code);if(!q||q[8]==null)return null;
+ const v=Math.round(q[8]);if(v<1||v>400)return null;
+ const opts=[v,Math.min(400,v*2),Math.max(1,Math.round(v/2)),v+40,Math.max(1,100-v)].filter((x,i,arr)=>x>0&&x!==v&&arr.indexOf(x)===i);
+ if(opts.length<3)return null;
+ const ans=v+'%',pool=opts.slice(0,3).map(x=>x+'%');
+ return {c:s.code,q:`${qLabel}，${s.name}经营活动现金流净额相当于归母净利润的百分之多少？`,ans,opts:shuffle([ans,...pool]),why:`经营现金流净额 ${fmt(x.c[0],2)} 亿元，归母净利润 ${fmt(q[3],2)} 亿元，比值为 ${q[8].toFixed(1)}%。`};
+}
+function qMechanism(s){
+ const x=FX(s.code),q=lq(s.code),ar=x.a||[];if(!q||q[6]==null||q[2]==null||!ar.length)return null;
+ const a=ar[ar.length-1];if(a[8]==null)return null;
+ const dg=q[6]-a[8];if(Math.abs(dg)<1||q[2]<5)return null;
+ const up=dg>0;
+ const ans=up?'产品结构升级或提价，而非降价换量':'降价换量或成本上升，量增没有带来利润率提升';
+ const pool=up?['降价换量','原材料价格下跌仍在传导','销量下滑导致单位成本上升']:['产品结构升级','提价见效','销量下滑导致单位成本上升'];
+ return {c:s.code,q:`${qLabel}，${s.name}营收同比 ${pct(q[2])}，毛利率 ${q[6]}%（${a[0]} 全年 ${a[8]}%）。这组数字更支持哪种解释？`,ans,opts:shuffle([ans,...pool]),why:`营收同比 ${pct(q[2])}，毛利率较 ${a[0]} 全年${up?'提高':'下降'} ${Math.abs(dg).toFixed(1)} 个百分点。收入与毛利率同向${up?'上行，与降价换量矛盾':'下行，更接近降价换量或成本压力'}。`};
+}
+function qCounter(s){
+ if(s.sector==='金融')return null;
+ const x=FX(s.code),q=lq(s.code),b=x.b||[],c=x.c||[];if(!q||q[3]==null||b.length<4)return null;
+ const ocfYoy=growth(c[0],c[1]),rg=growth(b[0],b[1]),ig=growth(b[2],b[3]);if(ocfYoy==null||q[2]==null)return null;
+ if(!(q[4]>0&&ocfYoy<q[4]-20))return null;
+ const fastest=rg!=null&&ig!=null?Math.max(rg,ig):(rg??ig);
+ const gap=fastest!=null&&fastest>q[2]+10;
+ let ans,pool;
+ if(gap){ans='应收账款或存货扩张快于营收，先查赊销压货';pool=['毛利率下滑导致利润缩水','有息负债上升侵蚀利润','商誉减值一次性冲击'];}
+ else if(q[8]!=null&&q[8]<65){ans='营运资本占用，先查应收与存货的绝对增加额';pool=['产品降价导致收入虚增','有息负债上升侵蚀利润','商誉减值一次性冲击'];}
+ else return null;
+ return {c:s.code,q:`${qLabel}，${s.name}归母净利润同比 ${pct(q[4])}%，经营现金流净额同比 ${pct(ocfYoy)}%。最该先查什么？`,ans,opts:shuffle([ans,...pool]),why:`经营现金流净额为归母净利润的 ${q[8].toFixed(1)}%；应收同比 ${rg==null?'—':pct(rg)}，存货同比 ${ig==null?'—':pct(ig)}，营收同比 ${pct(q[2])}。`};
+}
+function qCompare(s){
+ const peers=indPeers(s).filter(t=>lq(t.code));if(peers.length<4)return null;
+ const idx=[5,6,2][Math.floor(Math.random()*3)],nm={5:'加权 ROE',6:'销售毛利率',2:'营收同比'}[idx];
+ const vals=peers.map(t=>({t,v:lq(t.code)[idx]})).filter(o=>o.v!=null);if(vals.length<4)return null;
+ const top=[...vals].sort((a,b)=>b.v-a.v);
+ const pick=top[Math.floor(Math.random()*Math.min(2,top.length))];
+ const others=shuffle(vals.filter(o=>o.t!==pick.t)).slice(0,3);if(others.length<3)return null;
+ const f=v=>idx===2?pct(v):v+'%';
+ return {c:pick.t.code,q:`${s.industry}行业 ${vals.length} 家公司中，${qLabel}${nm}最高的是哪家？`,ans:pick.t.name,opts:shuffle([pick.t.name,...others.map(o=>o.t.name)]),why:`${pick.t.name} ${nm} ${f(pick.v)}，行业第二是 ${top[1].t.name} ${f(top[1].v)}。`};
 }
 function makeQuiz(){
  let arr=page==='review'?selected().map(s=>s.code):page==='company'?[focus,...peers(db[focus]).map(s=>s.code)]:st.daily;
  if(!arr.length)arr=st.daily;
+ const gens=[qDigital,qMechanism,qCounter,qCompare];
  const questions=shuffle(arr).slice(0,10).map((c,i)=>{
    const s=db[c],f=facts(s),others=shuffle(A.filter(t=>t.industry!==s.industry&&t.business)).slice(0,3);
    let q,ans,pool,why;
    const hand={'600519':['直销收入增长后，还要看什么才能判断酒类整体需求？','批发代理和酒类总收入',['只看直销渠道毛利率','只看直销门店数量','只看公司总市值'],'risk'],'300750':['利润上涨时，怎样核对宁德时代的回款？','看销售收现和采购付现',['看股本变动','看期末总市值','看动力电池装机份额'],'watch'],'600036':['零售活期存款能给招行带来什么优势？','降低资金成本',['消除贷款坏账','直接提高贷款利率','免除资本要求'],'strong'],'002594':['比亚迪的境外收入增长，能推出汽车毛利率上升吗？','还要比较汽车收入和成本的增幅',['能，境外销售必然更赚钱','能，集团营收增长就够了','只需看手机组装订单'],'risk'],'688981':['晶圆厂产量上升，为什么每片成本可能下降？','更多产量分摊固定折旧',['设备不再折旧','晶圆售价一定上涨','客户一定会提前付款'],'risk']};
-   if(hand[c]&&!state(c).wrong&&Math.random()<.8){let a=hand[c];q=a[0];ans=a[1];pool=a[2];why=f[a[3]]}
-   else if(i%2&&s.fin.profitYoy!=null&&s.fin.revYoy!=null&&s.fin.profitYoy*s.fin.revYoy!==0){
-    q=`${fy}，${s.name}的营收和归母净利润同比怎么变？`;
-    let z=['营收和利润都增长','营收增长，利润下降','营收下降，利润增长','营收和利润都下降'];ans=z[(s.fin.revYoy>0?0:2)+(s.fin.profitYoy>0?0:1)];pool=z.filter(x=>x!==ans);why=`营收同比 ${pct(s.fin.revYoy)}，归母净利润同比 ${pct(s.fin.profitYoy)}。`
-   }else{q=`${s.name}属于哪个行业？`;ans=s.industry;pool=[...new Set(shuffle(A.map(t=>t.industry)).filter(v=>v!==ans))].slice(0,3);why=f.business}
+   if(hand[c]&&!state(c).wrong&&Math.random()<.8){let a=hand[c];q=a[0];ans=a[1];pool=a[2];why=f[a[3]]||f.risk}
+   if(!q){
+     let t=null;
+     const st0=(i+Math.floor(Math.random()*4))%gens.length;for(let k=0;k<4&&!t;k++){const g=gens[(st0+k)%gens.length];t=g(s)}
+     if(t)return t;
+     if(i%2&&s.fin.profitYoy!=null&&s.fin.revYoy!=null&&s.fin.profitYoy*s.fin.revYoy!==0){
+      q=`${fy}，${s.name}的营收和归母净利润同比怎么变？`;
+      let z=['营收和利润都增长','营收增长，利润下降','营收下降，利润增长','营收和利润都下降'];ans=z[(s.fin.revYoy>0?0:2)+(s.fin.profitYoy>0?0:1)];pool=z.filter(x=>x!==ans);why=`营收同比 ${pct(s.fin.revYoy)}，归母净利润同比 ${pct(s.fin.profitYoy)}。`
+     }else{q=`${s.name}属于哪个行业？`;ans=s.industry;pool=[...new Set(shuffle(A.map(t=>t.industry)).filter(v=>v!==ans))].slice(0,3);why=f.business}
+   }
    return {c,q,ans,opts:shuffle([ans,...pool]),why}
  });
  quiz={questions,i:0,score:0};showQ()
@@ -201,6 +401,7 @@ function searchList(q){$('#hits').innerHTML=A.filter(s=>match(s,q)).slice(0,40).
 function settings(){pop('学习设置',`<div class="between"><strong>每天学几家？</strong><select id="size">${options([3,5,8,10],st.size)}</select></div><p>新学后第 2 天复习。隔天能讲清楚就计入已掌握。此后间隔 3、7、14、30 天再复习。选“再复习”或答错，次日重来。</p>
  <h3>学习记录</h3><p>记录和笔记存在当前浏览器。备份不含资料文件和 API Key，换设备请重新导入资料。</p><div class="popacts">${btn('backup','导出记录','outline')}${btn('restore','恢复记录','outline')}<input id="restorefile" type="file" accept=".json" hidden></div><hr>${btn('sources','数据口径与来源 '+icon('chevron-right',15))}`)}
 function sources(){pop('数据口径与来源',`<p>${link(DATA.sourceUrl,'东方财富沪深北 A 股行情 ↗')}　${DATA.asOf} 总市值不低于 200 亿元的 ${A.length} 家公司，含科创板存托凭证。按总市值原值筛选，行业沿用行情分类。快照不随盘中行情变化。</p>
+ <p>${link('https://data.eastmoney.com/','东方财富数据中心 ↗')}　多期财务来自业绩报表、利润表、资产负债表与现金流量表，覆盖 ${period(FIN.period||DATA.period)} 及此前 5 个年度；ROE 为加权平均且未年化，经营现金流/归母净利为当期累计口径。估值与一致预期取 ${FIN.tradeDate||DATA.asOf}，行业分位按样本内同行业公司现算，PE 中位数只取正值。</p>
  <p>${link('https://data.eastmoney.com/bbsj/'+DATA.period.slice(0,7).replace('-','')+'/yjbb.html','东方财富业绩报表 ↗')}　${fy}合并口径，营收指营业总收入，净利润为归母口径。百分数为同比，金额单位为人民币亿元。新上市公司可能采用上市材料。</p>
  <p>主营及分项取自东方财富 F10，分项按${half}披露。公司精读卡另标报告页码。可从“财报原文”回查巨潮资讯。行业问题供学习，不代表公司已具备相应优势或出现该风险。</p>
  <p>${link('https://github.com/Hithink-Tech-Org/Financial-API','同花顺 Financial-API ↗')}　使用个人密钥直连同花顺，实时查询结果独立展示。仅供学习。</p>`)}
