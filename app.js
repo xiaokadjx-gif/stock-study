@@ -40,7 +40,7 @@ const nav=[['home','今日学习','book-open'],['atlas','公司库','layout-grid
 function header(){
  document.documentElement.dataset.theme=st.theme;
  $('#head').innerHTML=`<button data-do="home" class="brand"><img src="assets/mark.svg" alt="">龙头研习社</button>
- <nav>${nav.map(([id,text,i])=>btn(id,icon(i,17)+text,((page==='company'?returnTo:page)===id?'active':'')+(id==='review'&&A.some(s=>due(s.code))?' dot':''))).join('')}</nav>
+ <nav>${nav.map(([id,text,i])=>btn(id,icon(i,17)+text,((page==='company'?returnTo:page)===id?'active':'')+(id==='review'&&A.some(s=>due(s.code))?' dot':''))).join('')}${btn('replay',icon('chart-line',17)+'交易回顾')}</nav>
  <div class="tools">${btn('search',icon('search',17)+'<span>搜索公司 / 代码</span><kbd>/</kbd>','search','','搜索公司')}
  ${btn('theme',icon(st.theme==='dark'?'sun':'moon',19),'round','','切换深浅色')}
  ${btn('settings',icon('settings-2',20),'round','','学习设置与备份')}</div>`;
@@ -68,11 +68,84 @@ function top(s){
  const metric=(a,v,y)=>`<div><small>${a}</small><div class="figure">${cash(v)} <small>亿</small>${y!=null?`<span class="change ${y>0?'up':y<0?'down':''}" title="同比">${pct(y)}</span>`:''}</div></div>`;
  return `<div class="top"><div class="between banner"><div class="stockTitle"><h2>${esc(s.name)}</h2><span class="code">${mk(s)}</span><span class="chip">${esc(s.industry)}</span></div><div class="actions">
  ${btn('fav',icon('bookmark',19),'round '+(state(c).fav?'saved':''),c,state(c).fav?'取消收藏':'收藏公司')}
- ${btn('report',icon('file-text',16)+'财报原文'+icon('chevron-down',14),'reportbtn')}</div></div>
+ ${btn('replay',icon('chart-no-axes-combined',16)+'交易回顾','reportbtn')}${btn('report',icon('file-text',16)+'财报原文'+icon('chevron-down',14),'reportbtn')}</div></div>
  <div class="metrics">${metric('总市值',s.cap)}${metric(fy+'营收',f.revenue,f.revYoy)}${metric(fy+'归母净利润',f.profit,f.profitYoy)}</div></div>`
 }
+const cases={
+'贵州茅台':'52–54|酒厂发货、经销商打款和消费者开瓶，在哪一步可能出现错位？|把一批价和渠道库存放在一起看。如果发货增加、批价走低且库存变厚，增长可能来自渠道压货。再查合同负债和销售收现。',
+'山西汾酒':'55–57|省外增长靠多开网点，还是老店卖得更快？|比较省外收入和经销商净增速度。若单商收入下降，继续核对渠道库存和青花系列的实际成交价。',
+'宁德时代':'15–18|电池降价时，卖得更多能不能多赚钱？|把电池销量和每度电毛利分开。先比较碳酸锂降价与电芯调价的时间差，再看储能业务占比是否改变了整体毛利率。',
+'比亚迪':'37–39|混动车降价能靠销量补回来吗？|用汽车业务毛利除以同期销量粗估单车毛利。再看出口和高价车型占比，判断改善来自降本还是车型结构。分部还含相关产品，估算有偏差。',
+'阳光电源':'8–11|出口回升，逆变器订单就回暖了吗？|把逆变器出口额拆成数量和单价。对照海外渠道库存和公司回款，排除经销商短期补货的影响。',
+'先导智能':'22–24|电池厂宣布扩产，设备商何时能收到钱？|沿招标、预收、发货和验收逐步核对。合同负债上升但发出商品积压，可能是验收变慢。',
+'北方华创':'40–42|新设备送进晶圆厂，离批量收入有多远？|区分送样、通过验证和重复采购。观察同一客户是否从一种工艺扩到多种工艺，再对照存货和应收款。',
+'立讯精密':'46–48|手机出货下滑，供应商收入为何还可能增长？|拆成终端销量、单机配套价值和供应份额。再比较模组与组装的利润率，检查收入增长有没有换来更多毛利。',
+'东方财富':'70–72|交易活跃与基金热销，哪一项对利润影响更持久？|券商业务看成交额、佣金率与份额，基金代销看保有规模和费率。区分新发基金短期放量和持续收费。',
+'中国中免':'58–60|客流回来后，利润为什么未必同步回来？|拆成进店人数、购买比例和客单价。比较折扣、租金和毛利率，看获客成本有没有吃掉新增收入。',
+'安井食品':'61–63|经销商增加，能说明产品更好卖了吗？|比较单商收入与终端动销，再看冷链周转和产能利用率。新工厂爬坡期间，固定成本可能摊薄得慢。',
+'亿纬锂能':'25–27|不同电池业务能否用同一套估值？|分开看消费、动力与储能电池的客户、销量和毛利，再扣除投资收益，核对主业贡献。',
+'福莱特':'1–3|光伏装机增加，玻璃厂为什么仍会承压？|比较窑炉新增供给与组件需求，再核对玻璃售价、纯碱和燃料成本，判断每平方米利润。',
+'福斯特':'4、5、7|胶膜涨价时，企业赚到的是加工费还是库存收益？|按单位面积比较胶膜售价与树脂成本。观察原料回落后毛利能否保持。',
+'迈为股份':'12–14|电池技术换代何时能带来设备收入？|从客户中试效率走到量产良率，再看订单与验收。技术路线有优势，也可能受制于每瓦成本。',
+'保利发展':'67–69|销售改善多久才能体现在利润表里？|把签约、回款和交付结转分开看，再追溯交付项目当年的拿地成本。'
+};
+function lesson(s){
+ const l=DATA.lenses[s.industry]||['客户为什么选它？','价格下降时谁承担成本？','比较收入、利润与现金流。'];
+ const [id,q,test]=(cases[s.name]||'').split('|');
+ const sample=s.parts[0];
+ return '<div class="section yc"><small>远川投学苑 · '+(id?'公司案例课第 '+id+' 期 · 延伸练习':'行业课方法迁移 · '+esc(s.industry))+'</small><h2>'+esc(q||l[0])+'</h2><h3>先找付钱的人</h3><p>'+esc(sample?'从“'+sample.item+'”出发。':'从'+s.name+'的主营业务出发。')+'谁在使用，谁在付款？如果明天涨价，客户最容易换成什么？</p><h3>沿产业链找利润</h3><p>'+esc(test||l[2])+'</p><h3>换个立场追问</h3><p>'+esc(l[1])+'</p><details><summary>展开 1 分钟复述提纲</summary>先讲客户需要什么，再解释公司凭什么留住利润。引用一个有期间的财报数字，最后说清哪条证据会让你改判。</details>'+btn('replay','回到当时做一次决策 →','primary')+'</div>'
+}
+function replay(code=focus,blind=false){
+ const s=db[code], [offset,prices]=HIST.p[code], rows=prices.map((v,i)=>[HIST.d[i+offset],v]).filter(x=>x[1]),N=rows.length-1;
+ const day=i=>rows[i][0],price=i=>rows[i][1],index=d=>rows.findIndex(x=>x[0]>=d);
+ const events=[...s.reports.map(r=>[r.date,r.title,r.url]),...HIST.e[code]||[]].map(([d,t,u])=>({d,t,u,i:index(d)})).filter(e=>e.i>=0&&e.d>=day(0));
+ for(let i=1;i<=N;i++){let r=100*(price(i)/price(i-1)-1);if(Math.abs(r)>=7)events.push({i,d:day(i),t:'收盘异动 '+pct(r)})}
+ events.sort((a,b)=>b.i-a.i);
+ const k='study-trade-v1:'+code,fmt=n=>pct(100*(n-1));
+ let log=[],start=N,i=N,weight=0;
+ function reset(n){i=start=Math.max(0,Math.min(n,N));weight=0;log=[]}
+ function restore(){let old=JSON.parse(localStorage.getItem(k)||'null');if(!old)return;start=old.start;i=old.i;log=old.log;weight=old.weight}
+ if(blind)reset(Math.floor(N*(.15+.6*Math.random())));
+ function draw(){
+ const full=start===N, a=price(i), held=a/price(start), nav=log.at(-1)?.nav||1;
+ const visible=events.filter(e=>e.i<=i);
+ let begin=Math.max(0,Math.min(i-110,start-8)),values=rows.slice(begin,i+1).map(x=>x[1]),lo=Math.min(...values),hi=Math.max(...values);
+ const x=j=>54+680*(j-begin)/Math.max(1,i-begin),y=v=>26+143*(hi-v)/(hi-lo||1);
+ const points=values.map((v,j)=>x(begin+j)+','+y(v)).join(' ');
+ const ticks=[hi,(hi+lo)/2,lo].map(v=>'<path d="M54 '+y(v)+'H740" stroke="var(--line)"/><text x="1" y="'+(y(v)+4)+'">'+v.toFixed(1)+'</text>').join('');
+ const markers=visible.map((e,j)=>e.i<begin?'':'<circle cx="'+x(e.i)+'" cy="'+y(price(e.i))+'" r="5" fill="'+(e.u?'#c34e34':'#c1923d')+'" stroke="var(--paper)" data-event="'+j+'"><title>'+esc(e.d+' '+e.t)+'</title></circle>').join('');
+ const chart='<svg viewBox="0 0 760 200" class="priceplot">'+ticks+'<polyline points="'+points+'" fill="none" stroke="currentColor" stroke-width="2.3"/>'+markers+'<text x="54" y="195">'+day(begin)+'</text><text x="666" y="195">'+day(i)+'</text></svg>';
+ const decisions=log.map(t=>'<tr><td>'+day(t.from)+' → '+day(t.to)+'</td><td>'+t.w+'%</td><td>'+fmt(t.nav)+'</td><td>'+esc(t.reason)+'</td></tr>').reverse().join('');
+ const data=visible.map((e,j)=>'<div id="evt'+j+'" class="ev '+(e.u?'':'move')+'"><small>'+e.d+(e.d===day(e.i)?'':' → '+day(e.i))+'</small>'+(e.u?link(e.u,esc(e.t)+' ↗'):esc(e.t))+'<b>'+(!e.i?'—':pct((price(e.i)/price(e.i-1)-1)*100))+'</b>'+btn('before','事前练习','',e.i)+'</div>').join('');
+ pop(s.name+' · 交易回顾', '<div class="bar"><input id="pick" list="names" placeholder="换公司 · 输入代码或简称"><datalist id="names">'+A.map(z=>'<option value="'+z.code+'">'+esc(z.name)+'</option>').join('')+'</datalist><input type="date" id="when" value="'+day(i)+'" min="'+day(0)+'" max="'+day(N)+'">'+btn('blind','随机盲测','outline')+btn('resume','我的复盘','outline')+btn('all','全景','outline')+'</div>'+
+ '<div class="between"><h3>'+day(i)+'　'+a.toFixed(2)+' 元</h3><small>前复权收盘价 · '+(full?'全景回顾':'历史模拟')+'</small></div>'+chart+
+ '<div class="between"><small>🔴 公司披露　🟠 单日涨跌 ≥ 7%</small><small>点图中圆点定位事件</small></div>'+
+ (full?'<p>选日期或点“事前练习”，先隐藏后续行情，再决定仓位。</p>':'<div class="sim">从 '+day(start)+' 起　策略 <b>'+fmt(nav)+'</b>　持有 <b>'+fmt(held)+'</b>　差额 '+((nav-held)*100).toFixed(2)+' 个百分点</div>')+
+ (!full&&i<N?'<input id="why" class="full" placeholder="写下理由，什么证据会让你改判？"><div class="bar">仓位<select id="pos">'+[0,25,50,75,100].map(v=>'<option value="'+v+'" '+(weight===v?'selected':'')+'>'+v+'%</option>').join('')+'</select>'+btn('step','下个交易日','primary',1)+btn('step','前进 5 日','outline',5)+btn('step','下一事件','outline',0)+'</div>':'')+
+ (log.length?'<details '+(i===N?'open':'')+'><summary>决策流水 · '+log.length+' 笔</summary><table><tr><th>持有区间</th><th>仓位</th><th>累计</th><th>理由</th></tr>'+decisions+'</table>'+btn('exportR','导出记录','outline')+'</details>':'')+
+ '<h3>事件日历 · '+visible.length+'</h3><small>显示披露日及对应首个有报价日的涨跌幅。同步变化不代表因果。</small><div class="calendar">'+(data||'截至当前没有已收录事件。')+'</div><small>来源为'+(code==='920045'?'东方财富':'腾讯行情')+'和巨潮资讯。定期报告及部分公司公告节选，非完整新闻。前复权序列含事后调整，模拟按当前收盘调仓并持有到下一决策点，现金零收益，不另计分红、税费或滑点。仅保留每家公司最近一次推演。</small>','desk');
+ $('#when').onchange=e=>{if(e.target.value){let n=index(e.target.value);reset(n<0?N:n);draw()}};
+ $('#pick').onchange=e=>{let z=A.find(v=>[v.code,v.name].includes(e.target.value.trim()));if(z)replay(z.code)};
+ $$('.desk [data-event]').forEach(el=>el.onclick=()=>{let z=$('#evt'+el.dataset.event);z.scrollIntoView({block:'nearest'});z.animate([{background:'var(--tint)'},{background:'transparent'}],2000)});
+ $$('.desk [data-do]').forEach(el=>el.onclick=()=>{
+ const action=el.dataset.do,v=+el.dataset.v;
+ if(action==='blind')return replay(A.filter(z=>HIST.p[z.code][1].length>160)[Math.floor(Math.random()*A.filter(z=>HIST.p[z.code][1].length>160).length)].code,true);
+ if(action==='step'){
+ let to=v?Math.min(i+v,N):Math.min(N,...events.filter(e=>e.i>i).map(e=>e.i));
+ weight=+$('#pos').value;log.push({from:i,to,w:weight,reason:$('#why').value,nav:nav*(1+weight/100*(price(to)/a-1))});i=to;localStorage.setItem(k,JSON.stringify({start,i,weight,log}));
+ }else if(action==='before')reset(v-1);
+ else if(action==='all')reset(N);
+ else if(action==='resume'){if(!localStorage.getItem(k)){el.textContent='暂无记录';return}restore()}
+ else if(action==='exportR'){let a=document.createElement('a');a.download=code+'-复盘.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(log.map(r=>({...r,from:day(r.from),to:day(r.to)})),null,2)]));a.click();return}
+ else return;
+ draw()
+ })
+ }
+ draw()
+}
+
 function tabs(){
- return `<div class="tabs">${[['read','公司速读'],['stats','财务拆解'],['notes','笔记与资料'],['api','同花顺数据']].map(([id,label])=>btn(id==='api'?'api':'tab',label+(id==='notes'?'<sup id="counter"></sup>':id==='api'?icon('arrow-up-right',14):''),(tab===id?'active ':'')+(id==='api'?'api':''),id)).join('')}</div>`
+ return `<div class="tabs">${[['read','公司速读'],['lesson','远川研习'],['stats','财务拆解'],['notes','笔记与资料'],['api','同花顺数据']].map(([id,label])=>btn(id==='api'?'api':'tab',label+(id==='notes'?'<sup id="counter"></sup>':id==='api'?icon('arrow-up-right',14):''),(tab===id?'active ':'')+(id==='api'?'api':''),id)).join('')}</div>`
 }
 function countFiles(){const count=window.Library?.count(focus)||0;if($('#counter'))$('#counter').textContent=(count||state(focus).note)?' '+(count+(state(focus).note?1:0)):''}
 window.addEventListener('librarychange',countFiles);
@@ -264,7 +337,7 @@ function bottom(s){
  return `<div class="cardEnd">${btn('oral',icon('mic',17)+'开口练习','outline')}<div>${btn('mark',icon('rotate-ccw',16)+'再复习','muted','0')}${btn(isDone?'next':'mark',(isDone?'下一家':'学会了')+icon('arrow-right',17),'primary','1')}</div></div>`
 }
 function stock(s){
- return `<article class="panel dossier">${top(s)}${tabs()}<div id="body">${tab==='read'?read(s):tab==='stats'?stats(s):notes(s)}</div>${bottom(s)}</article>`
+ return `<article class="panel dossier">${top(s)}${tabs()}<div id="body">${tab==='read'?read(s):tab==='lesson'?lesson(s):tab==='stats'?stats(s):notes(s)}</div>${bottom(s)}</article>`
 }
 function home(){
  let s=db[focus];
@@ -420,7 +493,7 @@ document.addEventListener('click',ev=>{
  case 'fav':edit(v).fav=!state(v).fav;save();el.classList.toggle('saved');el.title=state(v).fav?'取消收藏':'收藏公司';el.setAttribute('aria-label',el.title);toast(state(v).fav?'已加入复习本的收藏。':'已取消收藏。');break;
  case 'tab':tab=v;render();break;
  case 'api':pop(db[focus].name+' · 同花顺数据','<div id="hithink"></div>');HiThink.mount($('#hithink'),focus);break;
- case 'report':report();break;
+ case 'replay':replay();break;case 'report':report();break;
  case 'oral':oral();break;
  case 'reveal':oral(true);break;
  case 'close':closePop();break;
